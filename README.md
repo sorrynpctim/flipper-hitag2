@@ -1,6 +1,6 @@
 # Hitag for Flipper Zero
 
-> Read, **write**, sniff and — uniquely — **emulate** Hitag2 and **Hitag S** (125 kHz LF)
+> Read, write, sniff and — uniquely — **emulate** Hitag2 and **Hitag S** (125 kHz LF)
 > transponders on a Flipper Zero, including **password** and **crypto** modes.
 
 **Status: experimental · research project.** A proof of concept, not a polished
