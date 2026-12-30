@@ -149,6 +149,7 @@ struct HitagWorker {
     HitagStatus workerstatus;
 
     uint8_t password[4]; // Hitag2 password-mode RWD password (page 1)
+    uint8_t write_payload[8]; // Data to write to pages 4 and 5
     bool sniff; // when true, the emulate thread passively captures the reader password
     bool emulate_hitag2; // when true, the emulate thread emulates a Hitag2 tag
     bool emulate_hitagS; // when true, the emulate thread emulates a Hitag S tag (plain mode)
@@ -210,15 +211,16 @@ typedef enum {
 } Ht2CmdType;
 
 // Store a 32-bit page value MSB-first (as transmitted on air) into pageData[page*4 .. +3].
-// Single source of truth for the byte-split that was open-coded across the read/sniff paths
-// (a mistyped shift in one copy would silently corrupt a page).
+// Single source of truth for the byte-split that was open-coded across the read paths
+// (a mistyped shift in one copy would silently corrupt a page). Not used inside
+// hitag_worker_emulate_thread, which stays open-coded to keep its machine code
+// byte-identical (tools/codegen_fp.py).
 static inline void hitag_store_page(uint8_t* pageData, uint8_t page, uint32_t val) {
     pageData[page * 4 + 0] = (uint8_t)(val >> 24);
     pageData[page * 4 + 1] = (uint8_t)(val >> 16);
     pageData[page * 4 + 2] = (uint8_t)(val >> 8);
     pageData[page * 4 + 3] = (uint8_t)val;
 }
-
 
 // --- shared helpers (defined in hitag_worker.c, called across the protocol modules) ---
 void hitag_worker_calc_crc(uint8_t* crc, uint8_t data, uint8_t bitcount);
@@ -249,6 +251,7 @@ void hitag_worker_carrier_out_dma_callback(bool half, void* dma_context);
 int32_t hitag1_worker_read_thread(void* thread_context);
 int32_t hitag2_worker_read_thread(void* thread_context);
 int32_t hitags_worker_read_thread(void* thread_context);
+int32_t hitag2_worker_write_test_thread(void* thread_context); // <-- NEW WRITE TEST THREAD
 
 // --- per-protocol reader-frame validators (dispatched by hitag_emu_validate) ---
 bool hitag1_worker_validate_bits(uint32_t* bits, uint8_t bitcounter);

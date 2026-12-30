@@ -12,6 +12,7 @@ typedef struct {
     bool emulating;
     bool detecting;
     bool sniffing;
+    bool writing;
     uint16_t sniff_cmds; // reader commands captured so far (sniff)
     uint8_t sniff_kind; // 0 = password, 1 = crypto nonces, 2 = Hitag S 82xx
     uint16_t sniff_found; // nonces captured (kind 1) / 82xx captured 0-1 (kind 2)
@@ -318,7 +319,7 @@ static void hitag_scan_draw(Canvas* canvas, void* model) {
     canvas_draw_str(canvas, 2, 30, m->detecting ? "Detecting tag..." : "Scanning...");
     hitag_draw_spinner(canvas, 116, 30, m->anim);
     char line[24];
-    snprintf(line, sizeof(line), "Pages %u/8", m->pages_known);
+        snprintf(line, sizeof(line), "Pages %u/%u", m->pages_known, m->writing ? 4 : 8);
     canvas_draw_str(canvas, 2, 44, line);
     // The Sig bar below IS the coupling gauge: reposition until it fills (a full frame = 37).
     // live coupling gauge: text + bar (37 = a full clean reply frame). Position the badge
@@ -328,7 +329,7 @@ static void hitag_scan_draw(Canvas* canvas, void* model) {
     canvas_draw_frame(canvas, 60, 47, 62, 7);
     uint8_t w = m->signal >= 37 ? 60 : (uint8_t)((uint16_t)m->signal * 60 / 37);
     if(w) canvas_draw_box(canvas, 61, 48, w, 5);
-    canvas_draw_str(canvas, 2, 63, "OK:keep  Back:cancel");
+    canvas_draw_str(canvas, 2, 63, m->writing ? "Back:cancel" : "OK:keep  Back:cancel");
 }
 
 static void hitag_restart_worker(HitagApp* app, HitagWorkerSetting setting) {
@@ -338,6 +339,7 @@ static void hitag_restart_worker(HitagApp* app, HitagWorkerSetting setting) {
     }
     app->worker = hitag_worker_alloc();
     hitag_worker_set_password(app->worker, app->password);
+    hitag_worker_set_write_payload(app->worker, app->write_payload);
     hitag_worker_start(app->worker, setting);
 }
 
@@ -600,6 +602,7 @@ static void hitag_show_scan(HitagApp* app, const char* title, bool emulating, bo
             m->emulating = emulating;
             m->detecting = detecting;
             m->sniffing = app->scan_is_sniff;
+            m->writing = (app->scan_setting == HitagWorkerSettingWriteTest);
             m->sniff_cmds = 0;
             m->sniff_kind = hitag_sniff_kind(app->scan_setting);
             m->sniff_found = 0;
@@ -905,6 +908,84 @@ static bool hitag_load_path(HitagApp* app, const char* path) {
     return ok;
 }
 
+static void hitag_token_text_input_cb(void* ctx) {
+    HitagApp* app = ctx;
+    
+    // Parse the decimal string
+    uint32_t id = 0;
+    bool valid = true;
+    bool empty = true;
+    for (int i = 0; app->token_str[i] != '\0'; i++) {
+        empty = false;
+        if (app->token_str[i] < '0' || app->token_str[i] > '9') {
+            valid = false;
+            break;
+        }
+        id = id * 10 + (app->token_str[i] - '0');
+    }
+    
+    if (!valid || empty) {
+        notification_message(app->notifications, &sequence_error);
+        hitag_show_message(app, "Error", "Invalid number");
+        return;
+    }
+
+    // Encode using Paxton Net2 algorithm
+    uint8_t digits[8];
+    uint32_t temp_id = id;
+    for (int i = 7; i >= 0; i--) {
+        digits[i] = temp_id % 10;
+        temp_id /= 10;
+    }
+
+    uint64_t bits = 0;
+    for (uint8_t i = 0; i < 8; i++) {
+        uint8_t g = digits[i];
+        // odd parity check
+        uint8_t ones = 0;
+        for (uint8_t v = g; v; v >>= 1) {
+            ones += v & 1;
+        }
+        if ((ones & 1) == 0) {
+            g |= 0x10;
+        }
+        bits = (bits << 5) | g;
+
+        if (i == 5) {
+            bits <<= 2;
+        }
+    }
+    
+    // Form factor: 0x03 = FOB
+    uint8_t ff = 0x03; 
+    bits = (bits << 22) | 0x3F0000 | ff;
+
+    // Convert to 8 bytes (big-endian)
+    for (int i = 0; i < 8; i++) {
+        app->write_payload[7 - i] = (uint8_t)(bits & 0xFF);
+        bits >>= 8;
+    }
+
+    notification_message(app->notifications, &sequence_success);
+    
+    // Return to Write menu
+    hitag_build_menu(app, MLWrite);
+    view_dispatcher_switch_to_view(app->view_dispatcher, HitagViewSubmenu);
+}
+
+void hitag_handle_set_token(HitagApp* app) {
+    memset(app->token_str, 0, sizeof(app->token_str));
+    text_input_set_header_text(app->text_input, "Enter Token (8 digits)");
+    text_input_set_result_callback(
+        app->text_input, 
+        hitag_token_text_input_cb, 
+        app, 
+        app->token_str, 
+        sizeof(app->token_str), 
+        true);
+    view_dispatcher_switch_to_view(app->view_dispatcher, HitagViewTextInput);
+}
+
 static void hitag_text_input_cb(void* ctx) {
     HitagApp* app = ctx;
     bool ok;
@@ -983,6 +1064,10 @@ void hitag_handle_save(HitagApp* app) {
             app->last_pages[2],
             app->last_pages[3]);
     }
+    // Reset the text input widget to the Save callback and buffer
+    text_input_set_result_callback(
+        app->text_input, hitag_text_input_cb, app, app->save_name, HITAG_NAME_LEN, true);
+
     text_input_set_header_text(app->text_input, "Name the dump");
     view_dispatcher_switch_to_view(app->view_dispatcher, HitagViewTextInput);
 }
@@ -1270,6 +1355,10 @@ void hitag_handle_rename(HitagApp* app) {
     char* dot = strstr(app->save_name, HITAG_EXT); // strip .hitag
     if(dot) *dot = 0;
     app->renaming = true;
+    // Reset the text input widget to the Save callback and buffer
+    text_input_set_result_callback(
+        app->text_input, hitag_text_input_cb, app, app->save_name, HITAG_NAME_LEN, true);
+        
     text_input_set_header_text(app->text_input, "Rename the dump");
     view_dispatcher_switch_to_view(app->view_dispatcher, HitagViewTextInput);
 }
@@ -1313,6 +1402,7 @@ void hitag_start_read(HitagApp* app, HitagWorkerSetting setting, const char* tit
     app->scan_setting = setting;
     app->worker = hitag_worker_alloc();
     hitag_worker_set_password(app->worker, app->password);
+    hitag_worker_set_write_payload(app->worker, app->write_payload);
     hitag_worker_start(app->worker, setting);
     hitag_show_scan(app, title, false, false);
 }
@@ -1337,6 +1427,8 @@ void hitag_start_detect(HitagApp* app) {
 // reader's 4-bit SOF with NO leadbit, so the reader reads all 32 reply bits faithfully.
 static void hitag_config_defaults(HitagApp* app) {
     memcpy(app->password, (const uint8_t[]){0x4D, 0x49, 0x4B, 0x52}, 4); // MIKR
+    memset(app->write_payload, 0x44, 4);
+    memset(app->write_payload + 4, 0x55, 4);
     memcpy(app->hts_key, (const uint8_t[]){0x4F, 0x4E, 0x4D, 0x49, 0x4B, 0x52}, 6); // ONMIKR
     memcpy(app->hts_82xx, (const uint8_t[]){0xBB, 0xDD, 0x33, 0x99}, 4); // Proxmark3 default
     app->emu_preamble = 4; // fixed: the reader's SOF length

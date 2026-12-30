@@ -26,6 +26,7 @@ void hitag_build_menu(HitagApp* app, HitagMenuLevel level) {
     case MLTop:
         submenu_set_header(sm, "Hitag");
         submenu_add_item(sm, "Read", HitagGroupRead, hitag_submenu_cb, app);
+        submenu_add_item(sm, "Write", HitagGroupWrite, hitag_submenu_cb, app);
         submenu_add_item(sm, "Saved", HitagMenuSaved, hitag_submenu_cb, app);
         submenu_add_item(sm, "Emulate", HitagGroupEmulate, hitag_submenu_cb, app);
         submenu_add_item(sm, "Sniff", HitagGroupSniff, hitag_submenu_cb, app);
@@ -39,6 +40,11 @@ void hitag_build_menu(HitagApp* app, HitagMenuLevel level) {
         submenu_add_item(sm, "Hitag1", HitagMenuReadHt1, hitag_submenu_cb, app);
         submenu_add_item(sm, "Hitag2", HitagMenuReadHt2, hitag_submenu_cb, app);
         submenu_add_item(sm, "Hitag S", HitagMenuReadHtS, hitag_submenu_cb, app);
+        break;
+        case MLWrite:
+        submenu_set_header(sm, "Write");
+        submenu_add_item(sm, "Set Token", HitagMenuSetToken, hitag_submenu_cb, app);
+        submenu_add_item(sm, "Write", HitagMenuWriteTest, hitag_submenu_cb, app);
         break;
     case MLSniff:
         submenu_set_header(sm, "Sniff");
@@ -93,6 +99,9 @@ static void hitag_submenu_cb(void* ctx, uint32_t index) {
     case HitagGroupRead:
         hitag_build_menu(app, MLRead);
         return;
+    case HitagGroupWrite:                    // <-- ADD
+        hitag_build_menu(app, MLWrite);
+        return;
     case HitagGroupSniff:
         hitag_build_menu(app, MLSniff);
         return;
@@ -143,6 +152,12 @@ static void hitag_submenu_cb(void* ctx, uint32_t index) {
         break;
     case HitagMenuReadHtS:
         hitag_start_read(app, HitagWorkerSettingReadHitagS, "Read Hitag S");
+        break;
+    case HitagMenuSetToken:
+        hitag_handle_set_token(app);
+        break;
+    case HitagMenuWriteTest:
+        hitag_start_read(app, HitagWorkerSettingWriteTest, "Write");
         break;
     case HitagMenuReadHt1:
         hitag_start_read(app, HitagWorkerSettingRead, "Read Hitag1");

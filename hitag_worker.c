@@ -35,6 +35,10 @@ HitagWorker* hitag_worker_alloc(void) {
     worker->emu_lean = 0;
     worker->emu_fast = 0;
 
+    // Default write payload (dummy pattern 44444444 55555555)
+    memset(worker->write_payload, 0x44, 4);
+    memset(worker->write_payload + 4, 0x55, 4);
+
     // Default Hitag2 transport password "MIKR" (0x4D 0x49 0x4B 0x52)
     worker->password[0] = 0x4D;
     worker->password[1] = 0x49;
@@ -52,6 +56,10 @@ HitagWorker* hitag_worker_alloc(void) {
 
 void hitag_worker_set_password(HitagWorker* worker, const uint8_t password[4]) {
     memcpy(worker->password, password, 4);
+}
+
+void hitag_worker_set_write_payload(HitagWorker* worker, const uint8_t payload[8]) {
+    memcpy(worker->write_payload, payload, 8);
 }
 
 void hitag_worker_set_hts_key(HitagWorker* worker, const uint8_t key[6]) {
@@ -113,6 +121,10 @@ void hitag_worker_start(HitagWorker* worker, HitagWorkerSetting setting) {
         case(HitagWorkerSettingReadHitag2):
             dolphin_deed(DolphinDeedRfidRead);
             furi_thread_set_callback(worker->thread, hitag2_worker_read_thread);
+            break;
+        case(HitagWorkerSettingWriteTest):
+            dolphin_deed(DolphinDeedRfidRead);
+            furi_thread_set_callback(worker->thread, hitag2_worker_write_test_thread);
             break;
         case(HitagWorkerSettingReadHitagS):
             dolphin_deed(DolphinDeedRfidRead);

@@ -57,6 +57,8 @@ typedef enum {
     HitagMenuReadHt2,
     HitagMenuReadHt1,
     HitagMenuReadHtS,
+    HitagMenuSetToken,
+    HitagMenuWriteTest,
     HitagMenuSniffHt2,
     HitagMenuSniffHt2Nonce, // Hitag2 crypto: capture nR/aR nonce pairs (for the PC cracker)
     HitagMenuSniffHtS82xx, // Hitag S: capture the 8268/8310 password write
@@ -78,6 +80,7 @@ typedef enum {
     HitagCardDelete,
     // group items (open a sub-level) — keep after the leaves
     HitagGroupRead,
+    HitagGroupWrite,
     HitagGroupSniff,
     HitagGroupEmulate,
     HitagMenuSaved, // "Saved" opens the dump browser directly (NFC-style), then the card menu
@@ -96,6 +99,7 @@ typedef enum {
 typedef enum {
     MLTop,
     MLRead,
+    MLWrite,
     MLSniff,
     MLEmulate,
     MLCard, // per-dump action menu (after a Read / Saved)
@@ -137,11 +141,13 @@ typedef struct {
     char loaded_path[192]; // path of the loaded .hitag (for card Rename/Delete)
     bool renaming; // the text-input commit renames the loaded file instead of saving a new one
     uint8_t password[4]; // current Hitag2 password (default MIKR)
+    uint8_t write_payload[8]; // Data to write to pages 4 and 5
     uint8_t hts_key[6]; // Hitag S crypto key (default ONMIKR) — matches the reader's -k bytes
     uint8_t hts_82xx[4]; // Hitag S 8268/8310 password (default BB DD 33 99)
     uint8_t last_pages[32]; // last read/loaded pages (for Save / Emulate / content)
     char scan_title[24]; // title carried from scan to content view
     char save_name[HITAG_NAME_LEN];
+    char token_str[9]; // 8 digits + null terminator
     uint8_t emu_preamble; // emulate reply preamble length (default 4)
     uint32_t emu_wresp_us; // emulate reply T_wresp in us (default 1664)
     uint8_t emu_leadbit; // emulate reply: prepend a '0' data bit (default 0)
@@ -165,6 +171,7 @@ typedef struct {
 void hitag_build_content(HitagApp* app, const char* title);
 void hitag_handle_load(HitagApp* app);
 void hitag_handle_save(HitagApp* app);
+void hitag_handle_set_token(HitagApp* app);
 void hitag_handle_rename(HitagApp* app);
 void hitag_card_delete(HitagApp* app);
 void hitag_start_detect(HitagApp* app);
@@ -182,3 +189,5 @@ void hitag_config_reset(HitagApp* app); // Settings -> reset all settings to fac
 void hitag_build_menu(HitagApp* app, HitagMenuLevel level);
 bool hitag_nav_cb(void* ctx);
 uint32_t hitag_prev_menu(void* ctx);
+
+int32_t hitag2_worker_write_test_thread(void* thread_context);

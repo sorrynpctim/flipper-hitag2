@@ -40,6 +40,7 @@ extern "C" {
 typedef enum {
     HitagWorkerSettingRead, // Hitag1 read (RTF anticollision)
     HitagWorkerSettingReadHitag2, // Hitag2 password-mode read
+    HitagWorkerSettingWriteTest, // Hitag2 password-mode write test (Pages 4 & 5)
     HitagWorkerSettingSniffHitag2, // Hitag2 passive sniff (capture reader password)
     HitagWorkerSettingEmulate, // Hitag1 emulate
     HitagWorkerSettingEmulateHitag2, // Hitag2 password-mode emulate
@@ -195,6 +196,7 @@ void hitag_worker_start(HitagWorker* worker, HitagWorkerSetting setting);
  * @param password 4-byte password, MSB first as transmitted
  */
 void hitag_worker_set_password(HitagWorker* worker, const uint8_t password[4]);
+void hitag_worker_set_write_payload(HitagWorker* worker, const uint8_t payload[8]);
 
 /**
  * @brief Set the Hitag S emulate secrets (typed by the user in the app):
