@@ -94,16 +94,25 @@ Two parts — see [`firmware/README.md`](firmware/README.md) for the details.
 
 ## Usage
 
-Open **Apps → RFID → Hitag**. Lay the tag (or the reader) against the **bottom /
-USB-C end** of the Flipper, where the 125 kHz coil is.
+Open **Apps → RFID → Hitag**. Lay the tag (or the reader) against the **bottom / back side** of the Flipper, where the 125 kHz coil is.
 
-> **Coupling is the wall — you have to find it physically.** LF coupling is
-> position-sensitive: a few millimetres decide whether it works. **If a read stalls
-> or an emulation shows nothing, slowly move the tag — or the Flipper — relative to
-> each other, a millimetre at a time, until it couples.** When emulating, watch the
-> live `AUTH` / `PWD` / `RD` counters (or the read's signal bar) and keep
-> repositioning until they climb; the app's *"Move to find coupling"* hint is telling
-> you exactly this. Expect to hunt for the sweet spot, and expect it to be intermittent.
+> **Coupling is the wall — you have to find it physically.** LF coupling is highly position-sensitive: a few millimetres decide whether it works. **Slowly rub or slide the tag against the bottom back of the Flipper.** If a read stalls or a write fails to verify, keep moving it a millimetre at a time until it couples.
+>
+> - **Reading / Sniffing / Emulating:** watch the **Flipper's screen** — the signal bar and pages counter while reading. Keep repositioning until they climb.
+> - **Writing:** the screen only shows basic progress; the real telemetry streams to the **Flipper CLI**. Connect via `./fbt log` (or a serial terminal) and watch it live.
+
+### Writing while watching the CLI
+The write test logs every attempt as it happens:
+
+- `p4 a16 (echo 0, sig 37/37, min 171ms)` — retry heartbeat with the signal gauge
+- `p4 a6 echo 28B (arm+141ms)` — the tag acknowledged the write command
+- `p4 a6 CONFIRMED 21084084 (arm+144ms, echo->ver 3ms)` — read-back matched
+- `p4 already 21084084 - skipped` — page already held the value, write skipped
+- `DATA->cfg (session lost)` — the data arrived after the tag dropped its write-wait
+
+**While writing, keep moving the tag the whole time.** The write retries automatically, but it only succeeds when you stay in the sweet spot — **if the CLI isn't showing `echo` lines, move the tag and watch the terminal.**
+
+Expect to hunt for the sweet spot, and expect it to be intermittent. For a detailed breakdown of what each menu does and the protocol handshakes involved, see the [reference](docs/REFERENCE.md).
 
 The bundled dump is a **demo placeholder** — load or read your own tag. For what
 each menu does and when to use it, see the [reference](docs/REFERENCE.md).
