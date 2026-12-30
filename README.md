@@ -87,11 +87,10 @@ Two parts — see [`firmware/README.md`](firmware/README.md) for the details.
    git apply --3way firmware/rtf-hal.patch
    ./fbt flash_usb
    ```
-2. **App.** Either grab the prebuilt `hitag.fap` from the
-   [latest release](https://github.com/ilionel/flipper-hitag2/releases) and drop it
-   into `SD Card / apps / RFID` (it still needs the patched **firmware** from step 1),
-   or build it yourself against the patched SDK — in-tree (`./fbt fap_hitag`) or with
-   `UFBT_HOME=/path/to/patched-sdk ufbt build`.
+2. **App.** Build the app against the patched SDK — either in-tree (`./fbt fap_hitag`)
+   or with `UFBT_HOME=/path/to/patched-sdk ufbt build` — and drop the resulting
+   `hitag.fap` into `SD Card / apps / RFID`. (It still needs the patched **firmware**
+   from step 1).
 
 ## Usage
 
